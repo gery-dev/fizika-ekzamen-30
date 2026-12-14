@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { check,clean,daysTo,mastered,parse,plan,record,recommend,snapshot,streak,DAY } from '../src/model.ts'
+import { check,clean,daysTo,exactQuestionNumber,mastered,parse,plan,questionBank,record,recommend,snapshot,streak,DAY } from '../src/model.ts'
 import { variants } from '../src/data/variants.ts'
 test('opening a lesson does not increase question mastery',()=>{
  const state=clean();state.last='theory/kinematics';state.lessons.kinematics=true
@@ -51,4 +51,29 @@ test('progress import validates version, maps and a suspended session',()=>{
  assert.throws(()=>parse(JSON.stringify({...state,questions:{'02':{level:'a'}}})))
  assert.throws(()=>parse(JSON.stringify({...state,run:{...state.run,index:12}})))
  assert.throws(()=>parse(JSON.stringify({...state,settings:{...state.settings,date:'2026-02-31'}})))
+})
+
+test('catalog numbers are parsed independently of ordinary text',()=>{
+ for(const term of ['24','№24','№ 24','  №\u00a024  '])assert.equal(exactQuestionNumber(term),'24')
+ assert.equal(exactQuestionNumber('37'),'37')
+ assert.equal(exactQuestionNumber('№ 4'),'04')
+ assert.equal(exactQuestionNumber('23 *'),'23*')
+ assert.equal(exactQuestionNumber('теорема 24'),null)
+})
+
+test('quiz bank respects both section and format',()=>{
+ const all = variants.map(t=>t.q)
+ assert.equal(new Set(questionBank(variants,all,'input').map(t=>t.q)).size,6)
+ assert.deepEqual(questionBank(variants,['22','44'],'input').map(t=>t.q),['22','44'])
+ assert.deepEqual(questionBank(variants,['22'],'match'),[])
+})
+
+test('oral tickets round-trip and older exports remain readable',()=>{
+ const state=clean()
+ const legacy=JSON.parse(JSON.stringify(state))
+ delete legacy.oral
+ assert.deepEqual(parse(JSON.stringify(legacy)),state)
+ state.oral={id:'oral-test',ticket:['24','37'],deadline:Date.now()+60000,minutes:1,show:true,scope:'',draft:'Черновик',scored:false}
+ assert.deepEqual(parse(JSON.stringify(state)).oral,state.oral)
+ assert.throws(()=>parse(JSON.stringify({...state,oral:{...state.oral,ticket:['99']}})))
 })

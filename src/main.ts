@@ -1,6 +1,6 @@
 import './styles.css'
 import { awards, byId, chapterById, chapters, ids, levelLabel, questions, quizzes, sectionById, sections, sources, tasks } from './content.ts'
-import { check, clean, day, daysTo, empty, mastered, parse, percent, plan, record, recommend, shuffle, snapshot, storageKey, streak, xp } from './model.ts'
+import { check, clean, day, daysTo, empty, exactQuestionNumber, mastered, parse, percent, plan, questionBank, record, recommend, shuffle, snapshot, storageKey, streak, xp } from './model.ts'
 import type { Rating, Run, State } from './model.ts'
 import type { Task } from './data/variants.ts'
 import { activity, bar, btn, classForLevel, direct, e, emptyView, heroOrbit, icon, lesson, link, notes, prettyId, questionRow, readable, sectionStats, tag, time, title, url } from './ui.ts'
@@ -35,7 +35,6 @@ const msg=(s:string)=>{notice=s;const live=document.querySelector('#notice');if(
 const cardState={section:'',queue:[] as string[],index:0,back:false,adaptive:true}
 let results:Run|null=null
 let previousFocus='', lastPath='', scrollTimer=0
-let oral={ticket:[] as string[], deadline:0, minutes:7, show:false, scope:'', draft:'', scored:false}
 let catalog={search:'',section:'',level:'',status:'',sort:'number'}
 let lessonSearch='', smallTheory=false
 let revision=''
@@ -50,17 +49,17 @@ function dashboard() {
  const resume=state.last&&/^theory\/[a-z-]+(?:\/[\d*]+)?$/.test(state.last)?state.last:state.run?'session':'theory/kinematics'
  const any=state.events.length>0, str=streak(state)
  const kpi=[
- ['target','Готовность',any?s.ready+'%':'0%',any?'Оценка по проверенным ответам':'Начните с первого урока','violet'],
+ ['target','Готовность',any?s.ready+'%':'0%','Оценка по всему курсу · '+ids.length+' вопросов','violet'],
  ['book','Освоено',s.studied+' / '+ids.length,s.remaining+' ещё предстоит освоить','mint'],
- ['check','Точность',s.accuracy===null?'—':s.accuracy+'%',s.assessed?s.assessed+' проверенных ответов':'Нет ответов в тестах','blue'],
+ ['check','Точность',s.accuracy===null?'—':s.accuracy+'%',s.assessed?s.correct+' из '+s.assessed+' верно':'Нет ответов в тестах','blue'],
  ['calendar','До экзамена',left===null?'—':left<0?'Прошёл':String(left),left===null?'Укажите дату в настройках':left<0?'Изменить дату в настройках':'Дней по календарю','amber'],
  ]
  return '<div class="dashboard-title">'+title('Главная','Ваш план подготовки к экзамену по физике')+'<a class="streak" href="#/stats">'+icon('flame',17)+' '+str+' '+(str===1?'день':'дней')+' подряд</a></div>'+
  '<section class="hero">'+heroOrbit()+'<div class="hero-copy"><p class="hero-kicker">ПОДГОТОВКА К ЭКЗАМЕНУ</p><h2>Физика в вашем<br>темпе</h2><p>Разберите теорию, проверьте себя и повторите темы, которые ещё вызывают вопросы.</p>'+link(resume,any?'Продолжить обучение':'Начать обучение','button hero-button','arrow')+'</div></section>'+
  '<div class="metrics">'+kpi.map(([glyph,name,val,hint,color],i)=>'<'+(i===3?'a href="#/settings"':'div')+' class="metric panel"><div><span class="badge-icon '+color+'">'+icon(glyph,19)+'</span><span>'+name+'</span></div><strong>'+val+'</strong><small>'+hint+'</small></'+(i===3?'a':'div')+'>').join('')+'</div>'+
- '<div class="dash-grid"><section class="panel"><div class="panel-head"><div><h2>Активность</h2><p>Последние 7 дней</p></div>'+link('stats','Статистика','text-link','chevron')+'</div>'+activity(state)+'</section><section class="panel"><div class="panel-head"><div><h2>Прогресс по разделам</h2><p>Вопросы курса</p></div></div>'+sectionStats(state)+'</section></div>'+
  '<div class="dash-grid"><section class="panel"><div class="panel-head"><div><h2>План на сегодня</h2><p>'+p.done+' из '+p.quota+' вопросов</p></div>'+btn('start-plan','По плану '+icon('arrow',16),'button primary',''+(p.ids.length?'':'disabled'))+'</div>'+bar(percent(p.done,p.quota))+p.ids.slice(0,3).map(i=>questionRow(byId.get(i)!,state)).join('')+(!p.ids.length?sub('Цель на сегодня выполнена. Можно перейти к карточкам или отдохнуть.'):'')+'</section>'+
- '<section class="panel"><div class="panel-head"><div><h2>К повторению</h2><p>'+due.length+' по расписанию</p></div>'+link('cards','Карточки','text-link','chevron')+'</div>'+(due.length?recommend(state,due).slice(0,3).map(id=>questionRow(byId.get(id)!,state)).join(''):emptyView('На сегодня всё спокойно','Здесь появятся вопросы после первой проверки или оценки карточки.'))+'</section></div>'+strengths()
+ '<section class="panel"><div class="panel-head"><div><h2>К повторению</h2><p>'+due.length+' по расписанию</p></div>'+link('cards','Карточки','text-link','chevron')+'</div>'+(due.length?recommend(state,due).slice(0,3).map(id=>questionRow(byId.get(id)!,state)).join(''):emptyView('На сегодня всё спокойно','Здесь появятся вопросы после первой проверки или оценки карточки.'))+'</section></div>'+
+ '<div class="dash-grid"><section class="panel"><div class="panel-head"><div><h2>Активность</h2><p>Последние 7 дней</p></div>'+link('stats','Статистика','text-link','chevron')+'</div>'+activity(state)+'</section><section class="panel"><div class="panel-head"><div><h2>Прогресс по разделам</h2><p>Вопросы курса</p></div></div>'+sectionStats(state)+'</section></div>'+strengths()
 }
 function strengths() {
  const tests=sections.map(sec=>({sec,stat:snapshot(state,selectedIds(sec.id))})).filter(x=>x.stat.accuracy!==null)
@@ -73,6 +72,12 @@ const plain=(html:string)=>{const template=document.createElement('template');te
 const searchable=new Map(questions.map(q=>[q.id,(q.original+' '+q.title+' '+plain(q.prose)).toLocaleLowerCase('ru')]))
 function questionResults() {
  const key=catalog.search.toLocaleLowerCase('ru').trim()
+ const number=exactQuestionNumber(key)
+ if(number!==null){
+  const found=byId.get(number)
+  return '<p class="result-count" aria-live="polite">Найдено: '+(found?1:0)+'</p>'+
+   (found?questionRow(found,state):emptyView('Вопрос № '+prettyId(number)+' не найден','Проверьте номер в экзаменационном перечне.'))
+ }
  const list=questions.filter(q=>{
   const p=state.questions[q.id],status=mastered(p)?'known':p?'seen':'new'
   return (!key||key.split(/\s+/).every(word=>searchable.get(q.id)?.includes(word)))&&(!catalog.section||catalog.section===q.section)&&(!catalog.level||Number(catalog.level)===q.level)&&(!catalog.status||catalog.status===status)
@@ -82,7 +87,7 @@ function questionResults() {
 const options=(items:string[][],val:string)=>items.map(([k,t])=>'<option value="'+e(k)+'" '+(k===val?'selected':'')+'>'+e(t)+'</option>').join('')
 function catalogView() {
  return title('Экзаменационные вопросы','52 вопроса и 3 пункта со звёздочкой. Формулировки сохранены из списка.')+
- '<section class="panel"><div class="filters"><label>Поиск<input id="catalog-search" type="search" placeholder="Например, теорема Штейнера" value="'+e(catalog.search)+'" data-filter="search"></label><label>Раздел<select data-filter="section">'+secOptions(catalog.section)+'</select></label><label>Сложность<select data-filter="level">'+options([['','Любая'],['1','Базовая'],['2','Средняя'],['3','Сложная']],catalog.level)+'</select></label><label>Статус<select data-filter="status">'+options([['','Любой'],['new','Не начато'],['seen','В работе'],['known','Освоено']],catalog.status)+'</select></label><label>Сортировка<select data-filter="sort">'+options([['number','По номеру'],['level','По сложности'],['errors','По ошибкам']],catalog.sort)+'</select></label></div><div id="catalog-results">'+questionResults()+'</div></section>'
+ '<section class="panel"><div class="filters"><label>Поиск<input id="catalog-search" type="search" placeholder="Например, № 24 или теорема Штейнера" value="'+e(catalog.search)+'" data-filter="search"></label><label>Раздел<select data-filter="section">'+secOptions(catalog.section)+'</select></label><label>Сложность<select data-filter="level">'+options([['','Любая'],['1','Базовая'],['2','Средняя'],['3','Сложная']],catalog.level)+'</select></label><label>Статус<select data-filter="status">'+options([['','Любой'],['new','Не начато'],['seen','В работе'],['known','Освоено']],catalog.status)+'</select></label><label>Сортировка<select data-filter="sort">'+options([['number','По номеру'],['level','По сложности'],['errors','По ошибкам']],catalog.sort)+'</select></label></div><div id="catalog-results">'+questionResults()+'</div></section>'
 }
 function qView(id:string) {
  const q=byId.get(id);if(!q)return missing()
@@ -152,22 +157,37 @@ function cards(reset=false) {
  (cardState.back?'<div class="rating">'+ratings.map((r,i)=>btn('rate',e(r),'button '+(i===3?'primary':'quiet'),'data-rate="'+i+'"')).join('')+'</div>':'')+
  '<div class="between card-nav">'+btn('card-prev',icon('back',17)+' Назад','button quiet',cardState.index===0?'disabled':'')+link(direct(q.id),'Открыть вопрос','text-link')+btn('card-next','Пропустить '+icon('arrow',17),'button quiet')+'</div></section>')
 }
+const availableTasks=(section='',kind='')=>new Set(questionBank(tasks,selectedIds(section),kind).map(t=>t.q)).size
+const taskPlural=new Intl.PluralRules('ru')
+const taskCountLabel=(count:number)=>'Доступно '+count+' '+(
+ {zero:'заданий',one:'задание',two:'задания',few:'задания',many:'заданий',other:'заданий'}[taskPlural.select(count)]
+)
+function updateSessionLimit(form:HTMLFormElement) {
+ const values=new FormData(form)
+ const available=availableTasks(String(values.get('section')??''),String(values.get('kind')??''))
+ const count=form.querySelector<HTMLInputElement>('input[name="count"]')!
+ count.max=String(available)
+ count.disabled=available===0
+ if(available>0&&Number(count.value)>available)count.value=String(available)
+ if(available>0&&count.value==='')count.value=String(Math.min(form.dataset.mode==='exam'?15:8,available))
+ form.querySelector('#available-tasks')!.textContent=taskCountLabel(available)
+ form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled=available===0
+}
 function sessionSetup(mode:string) {
  const exam=mode==='exam'
+ const available=availableTasks()
  const history=state.history.filter(h=>h.mode===mode).slice(-8).reverse()
  return title(exam?'Пробный экзамен':'Тестирование',exam?'Задания перемешиваются. Результаты и объяснения появятся после завершения.':'Проверяйте знания в разных форматах и сразу разбирайте ответы.')+
  (state.run?'<section class="panel"><h2>Есть незавершённая попытка</h2>'+link('session','Продолжить','button primary','arrow')+'</section>':'')+
- '<form class="panel setup" id="start-session" data-mode="'+mode+'"><h2>Настройки задания</h2><div class="filters"><label>Раздел<select name="section">'+secOptions()+'</select></label><label>Количество вопросов<input type="number" name="count" min="1" max="'+ids.length+'" value="'+(exam?15:8)+'" required></label>'+
- (exam?'<label>Минуты<input type="number" name="minutes" min="1" max="180" value="25" required></label>':'<label>Формат<select name="kind">'+options([['','Все форматы'],['single','Один ответ'],['multi','Несколько ответов'],['match','Соответствия'],['order','Последовательность'],['input','Ввод ответа'],['blank','Пропуск']],'')+'</select></label>')+'</div><button class="button primary" type="submit">'+(exam?'Начать экзамен':'Начать тест')+icon('arrow',17)+'</button></form>'+
+ '<form class="panel setup" id="start-session" data-mode="'+mode+'"><h2>Настройки задания</h2><div class="filters"><label>Раздел<select name="section">'+secOptions()+'</select></label><label>Количество вопросов<input type="number" name="count" min="1" max="'+available+'" value="'+Math.min(available,exam?15:8)+'" aria-describedby="available-tasks" required></label>'+
+ (exam?'<label>Минуты<input type="number" name="minutes" min="1" max="180" value="25" required></label>':'<label>Формат<select name="kind">'+options([['','Все форматы'],['single','Один ответ'],['multi','Несколько ответов'],['match','Соответствия'],['order','Последовательность'],['input','Ввод ответа'],['blank','Пропуск']],'')+'</select></label>')+'</div><p id="available-tasks" class="muted task-availability" role="status">'+taskCountLabel(available)+'</p><button class="button primary" type="submit">'+(exam?'Начать экзамен':'Начать тест')+icon('arrow',17)+'</button></form>'+
  '<section class="panel"><h2>История прохождений</h2>'+historyRows(history)+'</section>'
 }
 function historyRows(h:State['history']) {
  return h.length?h.map(x=>'<div class="history-line"><span>'+readable(x.at)+' · '+(x.mode==='exam'?'пробный экзамен':x.mode==='oral'?'устный экзамен':'тест')+'</span><b>'+x.score+' / '+x.total+'</b><small>'+time(x.seconds)+'</small>'+(x.report?btn('past-report','Разбор','button quiet','data-token="'+e(x.report.token)+'"'):'')+'</div>').join(''):sub('Завершённых попыток пока нет.')
 }
 function choose(idsWanted:string[],kind='',adaptive=false) {
- const selected=new Set(idsWanted)
- const bank=tasks.filter(t=>selected.has(t.q)&&(!kind||kind===t.kind))
- const mixes=shuffle(bank)
+ const mixes=shuffle(questionBank(tasks,idsWanted,kind))
  if(adaptive)return idsWanted.flatMap(q=>{const items=mixes.filter(t=>t.q===q);const alternative=items.find(t=>t.kind!=='single');return items.length?[alternative??items[0]]:[]})
  const seen=new Set<string>()
  return mixes.filter(t=>{if(seen.has(t.q))return false;seen.add(t.q);return true})
@@ -231,13 +251,14 @@ function finish(expired=false) {
  if(committed){if(expired)msg('Время истекло. Попытка завершена.');go('session')}
 }
 function oralView() {
- const opts=oral.ticket.map(id=>byId.get(id)!).filter(Boolean)
+ const oral=state.oral
+ const opts=oral?.ticket.flatMap(id=>{const q=byId.get(id);return q?[q]:[]})??[]
  return title('Устный экзамен','Получите билет, подготовьте ответ и сравните его с критериями.')+
- '<form class="panel control-row" id="oral-form"><label>Раздел<select name="section">'+secOptions(oral.scope)+'</select></label><label>Вопросов <input name="count" type="number" min="1" max="5" value="2" required></label><label>Минут на подготовку <input name="minutes" type="number" min="1" max="90" value="'+oral.minutes+'" required></label><button class="button primary">Новый билет '+icon('arrow',17)+'</button></form>'+
- (!opts.length?'<div class="panel">'+emptyView('Билет ещё не создан','Выберите раздел или весь курс. Вопросы в билете не повторяются.')+'</div>':
+ '<form class="panel control-row" id="oral-form"><label>Раздел<select name="section">'+secOptions(oral?.scope)+'</select></label><label>Вопросов <input name="count" type="number" min="1" max="5" value="'+(oral?.ticket.length??2)+'" required></label><label>Минут на подготовку <input name="minutes" type="number" min="1" max="90" value="'+(oral?.minutes??7)+'" required></label><button class="button primary">Новый билет '+icon('arrow',17)+'</button></form>'+
+ (!oral||!opts.length?'<div class="panel">'+emptyView('Билет ещё не создан','Выберите раздел или весь курс. Вопросы в билете не повторяются.')+'</div>':
  '<section class="panel"><div class="panel-head"><h2>Ваш билет</h2><span class="time-pill">'+icon('clock',18)+' <b data-timer="oral">'+time(Math.max(0,Math.ceil((oral.deadline-Date.now())/1000)))+'</b></span></div>'+
  opts.map(q=>'<p><b>'+prettyId(q.id)+'. </b>'+e(q.original)+'</p>').join('')+
- '<label for="oral-draft">Черновик ответа</label><textarea rows="7" id="oral-draft" placeholder="Напишите ход рассуждений или ответьте вслух.">'+e(oral.draft)+'</textarea>'+
+ '<label for="oral-draft">Черновик ответа</label><textarea rows="7" id="oral-draft" maxlength="20000" data-ticket="'+e(oral.id)+'" placeholder="Напишите ход рассуждений или ответьте вслух.">'+e(oral.draft)+'</textarea><small>Черновик и время подготовки сохраняются в этом браузере.</small>'+
  btn('oral-show',oral.show?'Скрыть ответы':'Показать эталон и критерии','button quiet')+
  (oral.show?'<div class="stack">'+opts.map(q=>'<details open><summary>'+prettyId(q.id)+'. '+e(q.title)+'</summary><div class="prose">'+q.prose+'</div></details>').join('')+
  '<form id="oral-assess"><h3>Самооценка ответа</h3><fieldset '+(oral.scored?'disabled':'')+'><legend class="sr">Критерии устного ответа</legend>'+['Дал точное определение и обозначил величины','Правильно записал основной закон и условия его применимости','Объяснил вывод или решённый пример','Упомянул частный случай либо типичную ошибку'].map((r,i)=>'<label class="choice"><input name="criterion" value="'+i+'" type="checkbox"> '+r+'</label>').join('')+'<button class="button primary">Записать самооценку</button></fieldset><p id="oral-recommendation" class="muted" aria-live="polite">'+(oral.scored?'Самооценка уже сохранена в истории.':'')+'</p></form></div>':'')+'</section>')
@@ -358,14 +379,14 @@ document.addEventListener('click',ev=>{
  if(act==='finish')finish()
  if(act==='past-report'){const past=state.history.find(x=>x.report?.token===d.token)?.report;if(past)go('result/'+past.token)}
  if(act==='repeat-run'&&results)start(results.mode,shuffle(results.tasks),results.deadline?Math.round((results.deadline-results.started)/60000):0)
- if(act==='oral-show'){oral.show=!oral.show;render()}
+ if(act==='oral-show'){mutate(s=>{if(s.oral)s.oral.show=!s.oral.show});render()}
  if(act==='export'){
   const a=document.createElement('a');const file=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}))
   a.href=file;a.download='atlas-fizika-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(file),1000);msg('Файл прогресса подготовлен.')
  }
  if(act==='import')document.querySelector<HTMLInputElement>('#import-file')?.click()
  if(act==='reset'&&confirm('Сбросить все ответы, заметки и настройки в этом браузере?')){
-  state=clean();results=null;oral={ticket:[],deadline:0,minutes:7,show:false,scope:'',draft:'',scored:false};cardState.queue=[]
+  state=clean();results=null;cardState.queue=[]
   try{localStorage.removeItem(storageKey);storageWarning=''}catch{storageWarning='Браузер заблокировал сброс хранилища.'}
   msg('Локальный прогресс сброшен.');render()
  }
@@ -384,7 +405,7 @@ document.addEventListener('submit',ev=>{
   const group=selectedIds(String(values.get('section')??''))
   const kind=String(values.get('kind')??''), all=choose(group,kind)
   const count=Number(values.get('count'))
-  if(count>all.length&&all.length)msg('В этом наборе доступно '+all.length+' вопросов.')
+  if(!Number.isInteger(count)||count<1||count>all.length){msg(taskCountLabel(all.length)+'. Укажите допустимое количество.');return}
   start(mode,all.slice(0,count),mode==='exam'?Number(values.get('minutes')):0)
  }
  if(form.id==='answer-form'){
@@ -405,18 +426,27 @@ document.addEventListener('submit',ev=>{
   render()
  }
  if(form.id==='oral-form'){
-  const scope=String(values.get('section')??''), minutes=Number(values.get('minutes'))
-  oral={ticket:shuffle(selectedIds(scope)).slice(0,Number(values.get('count'))),scope,minutes,deadline:Date.now()+minutes*60000,show:false,draft:'',scored:false}
+  const scope=String(values.get('section')??''),minutes=Number(values.get('minutes'))
+  if(state.oral?.draft&&!state.oral.scored&&!confirm('Заменить текущий билет и черновик новым билетом?'))return
+  const now=Date.now()
+  mutate(s=>{
+   s.oral={id:crypto.randomUUID?.()??String(now),ticket:shuffle(selectedIds(scope)).slice(0,Number(values.get('count'))),scope,minutes,deadline:now+minutes*60000,show:false,draft:'',scored:false}
+  })
   render()
  }
- if(form.id==='oral-assess'&&!oral.scored){
-  const n=values.getAll('criterion').length
+ if(form.id==='oral-assess'&&state.oral&&!state.oral.scored){
+  const id=state.oral.id, n=values.getAll('criterion').length
   const tips=['Начните с точного определения и одного закона.','Проверьте обозначения и условия применимости.','Добавьте вывод и короткий расчёт.','Проверьте частный случай или распространённую ошибку.','Сформулируйте ответ без опоры на конспект и переходите к следующему билету.']
   const total=4
   mutate(s=>{
+   const oral=s.oral
+   if(!oral||oral.id!==id||oral.scored)return
    s.history.push({at:Date.now(),mode:'oral',score:n,total,seconds:Math.round((Date.now()-(oral.deadline-oral.minutes*60000))/1000)})
    for(const q of oral.ticket)s.events.push({at:Date.now(),q,type:'oral',label:n+'/'+total})
-  });oral.scored=true;render();const live=document.querySelector('#oral-recommendation')
+   oral.scored=true
+  })
+  render()
+  const live=document.querySelector('#oral-recommendation')
   if(live)live.textContent='Самооценка: '+n+'/'+total+'. '+tips[n]
  }
 })
@@ -425,7 +455,10 @@ document.addEventListener('input',ev=>{
  const el=ev.target as HTMLInputElement
  if(el.id==='catalog-search'){catalog.search=el.value;document.querySelector('#catalog-results')!.innerHTML=questionResults()}
  if(el.id==='lesson-search'){lessonSearch=el.value;document.querySelector('#theory-results')!.innerHTML=theoryResults(route()[1]??'')}
- if(el.id==='oral-draft')oral.draft=el.value
+ if(el.id==='oral-draft'){
+  const id=el.dataset.ticket
+  mutate(s=>{if(s.oral&&s.oral.id===id)s.oral.draft=el.value.slice(0,20000)})
+ }
  if(el.dataset.note){
   const k=el.dataset.note,val=el.value;clearTimeout(noteTimer)
   noteTimer=window.setTimeout(()=>mutate(s=>{s.notes[k]=val}),130)
@@ -434,6 +467,8 @@ document.addEventListener('input',ev=>{
 })
 document.addEventListener('change',async ev=>{
  const el=ev.target as HTMLInputElement
+ const setup=el.closest<HTMLFormElement>('#start-session')
+ if(setup&&(el.name==='kind'||el.name==='section'))updateSessionLimit(setup)
  if(el.dataset.note)mutate(s=>{s.notes[el.dataset.note!]=el.value})
  if(el.dataset.filter&&el.dataset.filter!=='search'){
   catalog[el.dataset.filter as keyof typeof catalog]=el.value
@@ -474,7 +509,7 @@ setInterval(()=>{
  const now=Date.now()
  if(state.run?.deadline&&now>=state.run.deadline)finish(true)
  for(const node of document.querySelectorAll<HTMLElement>('[data-timer]')){
-  const deadline=node.dataset.timer==='exam'?state.run?.deadline:oral.deadline
+  const deadline=node.dataset.timer==='exam'?state.run?.deadline:state.oral?.deadline
   if(deadline)node.textContent=time(Math.max(0,Math.ceil((deadline-now)/1000)))
  }
 },500)

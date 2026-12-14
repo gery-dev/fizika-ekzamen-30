@@ -4,10 +4,11 @@ export type EventItem = { at:number; q:string; type:'quiz'|'review'|'lesson'|'or
 export type Progress = { level:number; due:number; wrong:number; right:number; unresolved:number; last:number }
 export type ExamRecord = { at:number; mode:string; score:number; total:number; seconds:number; report?:Run }
 export type Run = { token:string; mode:string; tasks:Task[]; index:number; started:number; deadline:number; marks:Record<string,{values:string[];ok:boolean}> }
-export type State = { version:1; settings:{date:string;goal:number;theme:'light'|'dark'|'system'}; questions:Record<string,Progress>; events:EventItem[]; lessons:Record<string,boolean>; favorites:Record<string,boolean>; notes:Record<string,string>; days:Record<string,number>; history:ExamRecord[]; last:string; reading:Record<string,number>; run:Run|null }
+export type OralTicket = { id:string; ticket:string[]; deadline:number; minutes:number; show:boolean; scope:string; draft:string; scored:boolean }
+export type State = { version:1; settings:{date:string;goal:number;theme:'light'|'dark'|'system'}; questions:Record<string,Progress>; events:EventItem[]; lessons:Record<string,boolean>; favorites:Record<string,boolean>; notes:Record<string,string>; days:Record<string,number>; history:ExamRecord[]; last:string; reading:Record<string,number>; run:Run|null; oral:OralTicket|null }
 export const DAY = 86_400_000
 export const storageKey = 'fizika-atlas-v1'
-export const clean = ():State => ({version:1,settings:{date:'',goal:8,theme:'light'},questions:{},events:[],lessons:{},favorites:{},notes:{},days:{},history:[],last:'',reading:{},run:null})
+export const clean = ():State => ({version:1,settings:{date:'',goal:8,theme:'light'},questions:{},events:[],lessons:{},favorites:{},notes:{},days:{},history:[],last:'',reading:{},run:null,oral:null})
 export const empty = ():Progress => ({level:0,due:0,wrong:0,right:0,unresolved:0,last:0})
 export const day = (t=Date.now()) => {
   const d=new Date(t)
@@ -50,7 +51,7 @@ export function snapshot(state:State,ids:string[],now=Date.now()) {
   const got=quiz.filter(e=>e.ok).length
   const mastery=progress.reduce((sum,p)=>sum+(p?.right ? (p.level/5)*(p.unresolved ? .55 : 1)*(p.due<now ? .8 : 1) : 0),0)
   return {studied, remaining:ids.length-studied, accuracy:quiz.length?percent(got,quiz.length):null,
-    assessed:quiz.length,ready:percent(mastery,ids.length), due:progress.filter(p=>p&&p.due<=now).length}
+    assessed:quiz.length,correct:got,ready:percent(mastery,ids.length), due:progress.filter(p=>p&&p.due<=now).length}
 }
 export const streak = (state:State,now=Date.now())=>{
   const active=new Set(state.events.map(e=>day(e.at)))
@@ -66,6 +67,14 @@ export function shuffle<T>(input:T[],random=Math.random) {
   const a=[...input]
   for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
   return a
+}
+export function exactQuestionNumber(query:string):string|null {
+  const match=/^\s*№?\s*(\d{1,2})\s*(\*)?\s*$/.exec(query)
+  return match ? String(Number(match[1])).padStart(2,'0')+(match[2]??'') : null
+}
+export function questionBank(bank:Task[],ids:string[],kind='') {
+  const selected=new Set(ids)
+  return bank.filter(t=>selected.has(t.q)&&(!kind||t.kind===kind))
 }
 const normal=(s:string)=>s.toLowerCase().trim().replace(/[−–]/g,'-').replace(/,/g,'.').replace(/\s/g,'')
 export function check(task:Task,actual:string[]) {
@@ -90,11 +99,20 @@ const short=(x:unknown):x is string=>typeof x==='string'&&x.length<=20000
 const maps=(x:unknown,guard:(v:unknown)=>boolean)=>object(x)&&Object.entries(x).every(([k,v])=>/^[a-zA-Z0-9*:_-]{1,70}$/.test(k)&&!['constructor','prototype','__proto__'].includes(k)&&guard(v))
 const taskValid=(x:unknown):x is Task=>object(x)&&['single','multi','match','order','input','blank'].includes(String(x.kind))&&['id','q','prompt','why'].every(k=>short(x[k]))&&Array.isArray(x.correct)&&x.correct.every(short)&&['options','pairs'].every(k=>x[k]===undefined||(Array.isArray(x[k])&&(x[k] as unknown[]).every(short)))
 const runValid=(run:unknown):run is Run=>object(run)&&short(run.token)&&short(run.mode)&&numeric(run.index)&&Number.isInteger(run.index)&&numeric(run.deadline)&&numeric(run.started)&&Array.isArray(run.tasks)&&run.tasks.length>0&&run.tasks.length<=100&&run.index<run.tasks.length&&run.tasks.every(taskValid)&&maps(run.marks,v=>object(v)&&typeof v.ok==='boolean'&&Array.isArray(v.values)&&v.values.every(short))
+const oralValid=(x:unknown):x is OralTicket=>object(x)&&short(x.id)&&
+  Array.isArray(x.ticket)&&x.ticket.length>=1&&x.ticket.length<=5&&
+  x.ticket.every(q=>typeof q==='string'&&/^(?:0[1-9]|[1-4]\d|5[0-2]|23\*|34\*|36\*)$/.test(q))&&
+  new Set(x.ticket).size===x.ticket.length&&numeric(x.deadline)&&
+  numeric(x.minutes)&&Number.isInteger(x.minutes)&&x.minutes>=1&&x.minutes<=90&&
+  (x.scope===''||x.scope==='mechanics'||x.scope==='waves'||x.scope==='electricity')&&
+  short(x.draft)&&typeof x.show==='boolean'&&typeof x.scored==='boolean'
 export function parse(text:string):State {
   const x:unknown=JSON.parse(text)
   if(!object(x)||x.version!==1||!object(x.settings)||typeof x.settings.date!=='string'||(x.settings.date!==''&&(!/^\d{4}-\d{2}-\d{2}$/.test(x.settings.date)||!Number.isFinite(Date.parse(x.settings.date))||new Date(Date.parse(x.settings.date)).toISOString().slice(0,10)!==x.settings.date))||!['light','dark','system'].includes(String(x.settings.theme))||!numeric(x.settings.goal)||!Number.isInteger(x.settings.goal)||x.settings.goal<1||x.settings.goal>55)throw Error('Неверные настройки или версия файла.')
   if(!maps(x.questions,p=>object(p)&&['level','due','wrong','right','unresolved','last'].every(k=>numeric(p[k]))&&Number(p.level)<=5)||!maps(x.favorites,v=>typeof v==='boolean')||!maps(x.notes,short)||!maps(x.lessons,v=>typeof v==='boolean')||!maps(x.days,numeric)||!maps(x.reading,numeric))throw Error('Файл содержит некорректный прогресс.')
   if(!Array.isArray(x.events)||!x.events.every(e=>object(e)&&numeric(e.at)&&short(e.q)&&['quiz','review','lesson','oral'].includes(String(e.type))&&(e.ok===undefined||typeof e.ok==='boolean')&&(e.rating===undefined||[0,1,2,3].includes(Number(e.rating)))&&(e.label===undefined||short(e.label)))||!Array.isArray(x.history)||!x.history.every(e=>object(e)&&short(e.mode)&&['at','score','total','seconds'].every(k=>numeric(e[k]))&&(e.report===undefined||runValid(e.report)))||!short(x.last))throw Error('Некорректная история обучения.')
   if(x.run!==null&&!runValid(x.run))throw Error('Некорректная сохранённая сессия.')
-  return x as unknown as State
+  const oral=x.oral??null
+  if(oral!==null&&!oralValid(oral))throw Error('Некорректный сохранённый устный билет.')
+  return {...x,oral} as unknown as State
 }
