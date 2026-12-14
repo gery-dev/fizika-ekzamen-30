@@ -89,7 +89,8 @@ export function plan(state:State,ids:string[],now=Date.now()) {
   const pending=ids.filter(id=>!mastered(state.questions[id])).length
   const quota=Math.min(ids.length,Math.max(state.settings.goal,left!==null&&left>=0?Math.ceil(pending/Math.max(1,left)):0))
   const done=new Set(state.events.filter(e=>day(e.at)===day(now)&&(e.type==='quiz'||e.type==='review')).map(e=>e.q))
-  return {quota,done:ids.filter(i=>done.has(i)).length, ids:recommend(state,ids.filter(i=>!done.has(i)),now).slice(0,Math.max(0,quota-done.size))}
+  const completed=ids.filter(i=>done.has(i)).length
+  return {quota,done:completed,ids:recommend(state,ids.filter(i=>!done.has(i)),now).slice(0,Math.max(0,quota-completed))}
 }
 
 type Dict=Record<string,unknown>
@@ -101,7 +102,7 @@ const taskValid=(x:unknown):x is Task=>object(x)&&['single','multi','match','ord
 const runValid=(run:unknown):run is Run=>object(run)&&short(run.token)&&short(run.mode)&&numeric(run.index)&&Number.isInteger(run.index)&&numeric(run.deadline)&&numeric(run.started)&&Array.isArray(run.tasks)&&run.tasks.length>0&&run.tasks.length<=100&&run.index<run.tasks.length&&run.tasks.every(taskValid)&&maps(run.marks,v=>object(v)&&typeof v.ok==='boolean'&&Array.isArray(v.values)&&v.values.every(short))
 const oralValid=(x:unknown):x is OralTicket=>object(x)&&short(x.id)&&
   Array.isArray(x.ticket)&&x.ticket.length>=1&&x.ticket.length<=5&&
-  x.ticket.every(q=>typeof q==='string'&&/^(?:0[1-9]|[1-4]\d|5[0-2]|23\*|34\*|36\*)$/.test(q))&&
+  x.ticket.every(q=>typeof q==='string'&&/^(?:0[1-9]|[1-9]\d{1,8})\*?$/.test(q))&&
   new Set(x.ticket).size===x.ticket.length&&numeric(x.deadline)&&
   numeric(x.minutes)&&Number.isInteger(x.minutes)&&x.minutes>=1&&x.minutes<=90&&
   (x.scope===''||x.scope==='mechanics'||x.scope==='waves'||x.scope==='electricity')&&

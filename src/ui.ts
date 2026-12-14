@@ -50,7 +50,7 @@ export function notes(key:string,state:State) {
 }
 export function questionRow(q:(typeof questions)[number],state:State) {
  const p=state.questions[q.id], sec=sectionById.get(q.section)!
- return '<a class="question-row" href="'+url(direct(q.id))+'"><span class="qidx">'+prettyId(q.id)+'</span><span class="row-grow"><strong>'+e(q.original)+'</strong><small>'+sec.title+(p?.wrong?' · ошибок: '+p.wrong:'')+(q.id==='37'?' · зачёркнут в перечне':'')+'</small></span>'+tag(levelLabel[q.level],classForLevel(q.level))+icon('chevron',17)+'</a>'
+ return '<a class="question-row" href="'+url(direct(q.id))+'"><span class="qidx">'+prettyId(q.id)+'</span><span class="row-grow"><strong>'+e(q.original)+'</strong><small>'+sec.title+(p?.wrong?' · ошибок: '+p.wrong:'')+(q.optional?' · вне экзамена':'')+'</small></span>'+tag(levelLabel[q.level],classForLevel(q.level))+icon('chevron',17)+'</a>'
 }
 export function activity(state:State,count=7,metric='activity') {
  const d=new Date();d.setHours(12,0,0,0)
@@ -64,7 +64,7 @@ export function activity(state:State,count=7,metric='activity') {
 }
 export function sectionStats(state:State) {
  return [...sectionById.values()].map(s=>{
- const qs=questions.filter(q=>q.section===s.id)
+ const qs=questions.filter(q=>q.section===s.id&&!q.optional)
  const stat=snapshot(state,qs.map(q=>q.id))
  const covered=chapters.filter(c=>c.section===s.id&&state.lessons[c.id]).length
  return '<a class="section-stat" href="'+url('theory/'+s.id)+'"><span class="badge-icon '+s.color+'">'+icon(s.icon,19)+'</span><span><strong>'+s.title+'</strong><small>'+stat.studied+' из '+qs.length+' освоено · '+covered+' тем прочитано</small>'+bar(percent(stat.studied,qs.length))+'</span><b>'+percent(stat.studied,qs.length)+'%</b></a>'

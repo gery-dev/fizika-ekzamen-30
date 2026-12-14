@@ -73,7 +73,19 @@ test('oral tickets round-trip and older exports remain readable',()=>{
  const legacy=JSON.parse(JSON.stringify(state))
  delete legacy.oral
  assert.deepEqual(parse(JSON.stringify(legacy)),state)
- state.oral={id:'oral-test',ticket:['24','37'],deadline:Date.now()+60000,minutes:1,show:true,scope:'',draft:'Черновик',scored:false}
+ state.oral={id:'oral-test',ticket:['24','53'],deadline:Date.now()+60000,minutes:1,show:true,scope:'',draft:'Черновик',scored:false}
  assert.deepEqual(parse(JSON.stringify(state)).oral,state.oral)
- assert.throws(()=>parse(JSON.stringify({...state,oral:{...state.oral,ticket:['99']}})))
+ assert.throws(()=>parse(JSON.stringify({...state,oral:{...state.oral,ticket:['invalid']}})))
+})
+
+test('optional answers stay in storage and do not count towards the required plan or readiness',()=>{
+ const now=Date.now(),state=clean()
+ state.settings.goal=1
+ record(state,'37','quiz',true,now)
+ record(state,'37','quiz',true,now)
+ const restored=parse(JSON.stringify(state)), required=['36']
+ assert.equal(restored.questions['37'].right,2)
+ assert.equal(mastered(restored.questions['37']),true)
+ assert.deepEqual(plan(restored,required,now),{quota:1,done:0,ids:['36']})
+ assert.deepEqual(snapshot(restored,required,now),{studied:0,remaining:1,accuracy:null,assessed:0,correct:0,ready:0,due:0})
 })

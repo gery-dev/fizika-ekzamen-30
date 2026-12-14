@@ -17,7 +17,7 @@ const base=process.env.ATLAS_URL || 'http://127.0.0.1:4173/fizika-atlas/'
   const data=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('fizika-atlas-v1')||'null'))
   const hit=async(action)=>page.locator('[data-act="'+action+'"]').first().click()
   await visit('home','Главная')
-  assert.match(await page.locator('.metrics').innerText(),/0 \/ 55/)
+  assert.match(await page.locator('.metrics').innerText(),/0 \/ 54/)
   const headings=await page.locator('main h2').allTextContents()
   assert.ok(headings.indexOf('План на сегодня')<headings.indexOf('Активность'))
   await visit('questions/01','Развёрнутый ответ')
@@ -27,7 +27,7 @@ const base=process.env.ATLAS_URL || 'http://127.0.0.1:4173/fizika-atlas/'
   await page.getByRole('button',{name:'К результатам'}).click()
   await visit('home','Главная')
   assert.match(await page.locator('.metrics').innerText(),/1 из 1 верно/)
-  assert.match(await page.locator('.metrics').innerText(),/Оценка по всему курсу · 55 вопросов/)
+  assert.match(await page.locator('.metrics').innerText(),/Обязательная подготовка · 54 вопросов/)
   const css=await page.locator('.hero').evaluate(el=>getComputedStyle(el).backgroundImage)
   assert.ok(css.includes('linear-gradient'))
   await page.screenshot({path:path.join(out,'atlas-desktop.png'),fullPage:true})
@@ -38,6 +38,9 @@ const base=process.env.ATLAS_URL || 'http://127.0.0.1:4173/fizika-atlas/'
     assert.equal(await page.locator('.question-row').count(),1)
     assert.equal(await page.locator('.question-row').getAttribute('href'),'#/questions/'+id)
   }
+  await visit('questions/37','Развёрнутый ответ')
+  await page.getByText('Зачёркнут в перечне · вне экзамена',{exact:true}).waitFor()
+  await visit('questions','Экзаменационные вопросы')
   await page.locator('#catalog-search').fill('штерн')
   assert.equal(await page.locator('.question-row').count(),0)
   await page.locator('#catalog-search').fill('Штейнера')
@@ -78,6 +81,15 @@ const base=process.env.ATLAS_URL || 'http://127.0.0.1:4173/fizika-atlas/'
   await page.getByText('Верно',{exact:true}).waitFor()
   await page.getByRole('button',{name:'К результатам'}).click()
   await title('Результат')
+  await visit('exam','Пробный экзамен')
+  await page.locator('#start-session select[name="section"]').selectOption('waves')
+  assert.equal(await page.locator('#available-tasks').innerText(),'Доступно 12 заданий')
+  await page.locator('input[name="count"]').fill('12')
+  await page.getByRole('button',{name:'Начать экзамен'}).click()
+  const waveExam=(await data()).run.tasks.map(task=>task.q)
+  assert.equal(waveExam.length,12)
+  assert.ok(!waveExam.includes('37'))
+  await visit('quiz','Тестирование')
   await visit('exam','Пробный экзамен')
   await page.locator('input[name="count"]').fill('2')
   await page.getByRole('button',{name:'Начать экзамен'}).click()
@@ -148,7 +160,14 @@ const base=process.env.ATLAS_URL || 'http://127.0.0.1:4173/fizika-atlas/'
     await page.getByRole('button',{name:'К результатам'}).click()
   }
   await visit('oral','Устный экзамен')
+  await page.locator('#oral-form select[name="section"]').selectOption('waves')
+  await page.evaluate(()=>{
+   const random=Math.random
+   Math.random=()=>{Math.random=random;return 0}
+  })
   await page.getByRole('button',{name:'Новый билет'}).click()
+  assert.ok(!(await data()).oral.ticket.includes('37'))
+
   await title('Ваш билет')
   await page.locator('#oral-draft').fill('Определение и формула')
   const oralSaved=(await data()).oral

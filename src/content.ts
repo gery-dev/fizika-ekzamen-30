@@ -24,11 +24,12 @@ export const questions=material.flatMap(part=>part.questions).map(q=>{
  const chapter=chapters.find(c=>c.ids.includes(q.id))!
  const quiz=quizzes.find(t=>t.q===q.id)!
  return {...q, guide:guides.get(q.id)!, original:headers.get(q.id)!,chapter:chapter.id,section:chapter.section,
-   level:advanced.has(q.id)?3:difficulty.has(q.id)?2:1, quiz,
+   optional:q.id==='37', level:advanced.has(q.id)?3:difficulty.has(q.id)?2:1, quiz,
    supplemental:Number(q.id.replace('*',''))>=43||q.id==='40'||q.id==='37'}
 })
 export const byId=new Map(questions.map(q=>[q.id,q]))
-export const ids=questions.map(q=>q.id)
+export const requiredQuestions=questions.filter(q=>!q.optional)
+export const requiredIds=requiredQuestions.map(q=>q.id)
 export const chapterById=new Map(chapters.map(c=>[c.id,c]))
 export const sectionById=new Map<string,(typeof sections)[number]>(sections.map(c=>[c.id,c]))
 export const levelLabel=['','Базовый','Средний','Сложный']
@@ -36,5 +37,5 @@ export const awards=[
  {id:'start',title:'Первый шаг',detail:'Первый правильный ответ',test:(a:number,_b:number,_c:number)=>a>=1},
  {id:'ten',title:'Уверенный старт',detail:'10 освоенных вопросов',test:(_a:number,b:number,_c:number)=>b>=10},
  {id:'streak',title:'В ритме',detail:'Три дня занятий подряд',test:(_a:number,_b:number,c:number)=>c>=3},
- {id:'all',title:'Полный курс',detail:'Освоены все 55 пунктов',test:(_a:number,b:number,_c:number)=>b>=55},
+ {id:'all',title:'Полный курс',detail:'Освоены все обязательные вопросы',test:(_a:number,b:number,_c:number)=>b>=requiredIds.length},
 ]

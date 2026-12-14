@@ -1,5 +1,5 @@
 import './styles.css'
-import { awards, byId, chapterById, chapters, ids, levelLabel, questions, quizzes, sectionById, sections, sources, tasks } from './content.ts'
+import { awards, byId, chapterById, chapters, levelLabel, questions, quizzes, requiredIds, requiredQuestions, sectionById, sections, sources, tasks } from './content.ts'
 import { check, clean, day, daysTo, empty, exactQuestionNumber, mastered, parse, percent, plan, questionBank, record, recommend, shuffle, snapshot, storageKey, streak, xp } from './model.ts'
 import type { Rating, Run, State } from './model.ts'
 import type { Task } from './data/variants.ts'
@@ -30,7 +30,7 @@ const applyTheme=()=>{document.documentElement.dataset.theme=state.settings.them
 const sub=(value:string)=>'<p class="muted">'+e(value)+'</p>'
 const chips=(values:string[])=>'<div class="chips">'+values.map(x=>tag(x)).join('')+'</div>'
 const secOptions=(selected='')=>'<option value="">Все разделы</option>'+sections.map(s=>'<option value="'+s.id+'" '+(selected===s.id?'selected':'')+'>'+s.title+'</option>').join('')
-const selectedIds=(sec:string)=>questions.filter(q=>!sec||q.section===sec).map(q=>q.id)
+const selectedIds=(sec:string)=>requiredQuestions.filter(q=>!sec||q.section===sec).map(q=>q.id)
 const msg=(s:string)=>{notice=s;const live=document.querySelector('#notice');if(live)live.textContent=s}
 const cardState={section:'',queue:[] as string[],index:0,back:false,adaptive:true}
 let results:Run|null=null
@@ -44,13 +44,13 @@ function shell(main:string,key:string) {
  return '<aside class="sidebar '+(mobile?'shown':'')+'" id="sidebar"><a class="brand" href="#/home"><span class="brand-mark">'+icon('orbit',24)+'</span><span>Атлас<small>ФИЗИКА К ЭКЗАМЕНУ</small></span></a><nav aria-label="Основная навигация"><p>ОБУЧЕНИЕ</p>'+links(0,5)+'<p>ПОДГОТОВКА</p>'+links(5,9)+'<p>МОЁ</p>'+links(9,12)+'</nav><div class="sidebar-foot"><span class="badge-icon violet">'+icon('trophy',17)+'</span><div><strong>Уровень '+(1+Math.floor(xp(state)/120))+'</strong><small>'+xp(state)+' XP</small></div></div></aside><div class="layout"><header class="topbar"><div class="crumb"><button class="icon-button mobile-toggle" data-act="menu" aria-label="Меню" aria-controls="sidebar" aria-expanded="'+mobile+'">'+icon('menu')+'</button><span>Подготовка</span>'+icon('chevron',14)+'<b>'+e(nav.find(n=>n[0]===key)?.[1]??'Главная')+'</b></div><div class="top-actions"><button class="top-search" data-act="search">'+icon('search',17)+'<span>Поиск вопросов</span><kbd>/</kbd></button><button class="icon-button" data-act="theme" aria-label="Переключить тему">'+icon(document.documentElement.dataset.theme==='dark'?'sun':'moon',19)+'</button><a class="profile" href="#/settings" aria-label="Настройки профиля">А</a></div></header><main id="content" tabindex="-1">'+(storageWarning?'<p role="alert" class="warning">'+e(storageWarning)+'</p>':'')+main+'</main><p id="notice" class="notice" role="status">'+e(notice)+'</p></div>'
 }
 function dashboard() {
- const s=snapshot(state,ids), p=plan(state,ids), left=daysTo(state.settings.date)
- const due=ids.filter(id=>state.questions[id]?.due<=Date.now())
+ const s=snapshot(state,requiredIds), p=plan(state,requiredIds), left=daysTo(state.settings.date)
+ const due=requiredIds.filter(id=>state.questions[id]?.due<=Date.now())
  const resume=state.last&&/^theory\/[a-z-]+(?:\/[\d*]+)?$/.test(state.last)?state.last:state.run?'session':'theory/kinematics'
  const any=state.events.length>0, str=streak(state)
  const kpi=[
- ['target','Готовность',any?s.ready+'%':'0%','Оценка по всему курсу · '+ids.length+' вопросов','violet'],
- ['book','Освоено',s.studied+' / '+ids.length,s.remaining+' ещё предстоит освоить','mint'],
+ ['target','Готовность',any?s.ready+'%':'0%','Обязательная подготовка · '+requiredIds.length+' вопросов','violet'],
+ ['book','Освоено',s.studied+' / '+requiredIds.length,s.remaining+' ещё предстоит освоить','mint'],
  ['check','Точность',s.accuracy===null?'—':s.accuracy+'%',s.assessed?s.correct+' из '+s.assessed+' верно':'Нет ответов в тестах','blue'],
  ['calendar','До экзамена',left===null?'—':left<0?'Прошёл':String(left),left===null?'Укажите дату в настройках':left<0?'Изменить дату в настройках':'Дней по календарю','amber'],
  ]
@@ -81,7 +81,7 @@ function questionResults() {
  const list=questions.filter(q=>{
   const p=state.questions[q.id],status=mastered(p)?'known':p?'seen':'new'
   return (!key||key.split(/\s+/).every(word=>searchable.get(q.id)?.includes(word)))&&(!catalog.section||catalog.section===q.section)&&(!catalog.level||Number(catalog.level)===q.level)&&(!catalog.status||catalog.status===status)
- }).sort((a,b)=>catalog.sort==='errors'?(state.questions[b.id]?.wrong??0)-(state.questions[a.id]?.wrong??0):catalog.sort==='level'?a.level-b.level:ids.indexOf(a.id)-ids.indexOf(b.id))
+ }).sort((a,b)=>catalog.sort==='errors'?(state.questions[b.id]?.wrong??0)-(state.questions[a.id]?.wrong??0):catalog.sort==='level'?a.level-b.level:0)
  return '<p class="result-count" aria-live="polite">Найдено: '+list.length+'</p>'+(list.length?list.map(q=>questionRow(q,state)).join(''):emptyView('Подходящих вопросов нет','Проверьте запрос или измените фильтры.'))
 }
 const options=(items:string[][],val:string)=>items.map(([k,t])=>'<option value="'+e(k)+'" '+(k===val?'selected':'')+'>'+e(t)+'</option>').join('')
@@ -95,7 +95,7 @@ function qView(id:string) {
  const progress=mastered(p)?'Освоено':p?'В работе':'Не начато'
  const past=state.events.filter(x=>x.q===id).reverse().slice(0,20)
  return link('questions','К списку вопросов','text-link')+title(q.original,'Вопрос '+prettyId(q.id)+' · '+sectionById.get(q.section)!.title)+
- '<div class="chips">'+tag(levelLabel[q.level],classForLevel(q.level))+tag(progress)+(q.id==='37'?tag('Зачёркнут в перечне','amber'):'')+btn('favorite',icon('star',17)+(state.favorites['q:'+id]?' В избранном':' В избранное'),'button quiet','data-key="q:'+id+'" aria-pressed="'+!!state.favorites['q:'+id]+'"')+'</div>'+
+ '<div class="chips">'+tag(levelLabel[q.level],classForLevel(q.level))+tag(progress)+(q.optional?tag('Зачёркнут в перечне · вне экзамена','amber'):'')+btn('favorite',icon('star',17)+(state.favorites['q:'+id]?' В избранном':' В избранное'),'button quiet','data-key="q:'+id+'" aria-pressed="'+!!state.favorites['q:'+id]+'"')+'</div>'+
  '<div class="study-grid"><article class="panel prose"><h2>Развёрнутый ответ</h2>'+q.prose+'<details><summary>Происхождение материала</summary><p>'+ (q.supplemental?'Дополнение по учебникам, указанным в разделе источников.':'Основа — конспекты лекций 1–14. Проверочные примеры и пояснения добавлены при подготовке сборника.')+'</p>'+link('theory/sources','Источники','text-link')+'</details></article>'+
  '<aside class="stack"><section class="panel"><h2>Краткий ответ</h2><p>'+e(q.guide.brief)+'</p><h3>План устного ответа</h3><ol>'+q.guide.outline.map(x=>'<li>'+e(x)+'</li>').join('')+'</ol><h3>Ключевые понятия</h3>'+chips(c.terms.map(([n])=>n))+'<h3>Типичная ошибка</h3><p>'+e(q.guide.mistake)+'</p>'+link(lesson(c.id,q.id),'Фрагмент теории','button quiet','arrow')+btn('check-question','Проверить себя','button primary','data-q="'+q.id+'"')+'</section>'+
  '<section class="panel"><h2>История ответов</h2>'+(past.length?past.map(x=>'<p class="history-line"><span>'+readable(x.at)+'</span><strong>'+e(x.type==='quiz'?(x.ok?'Верно':'Ошибка'):x.type==='oral'?'Устный ответ':ratings[x.rating??0])+'</strong></p>').join(''):sub('Пока нет проверенных попыток.'))+'</section></aside></div>'+
@@ -110,8 +110,8 @@ function theoryResults(section='') {
  const words=lessonSearch.toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean)
  const found=chapters.filter(c=>(!section||section===c.section)&&(!words.length||words.every(w=>([c.title,c.intro,...c.ids.map(i=>searchable.get(i))].join(' ').toLocaleLowerCase('ru')).includes(w))))
  return found.length?found.map(c=>{
- const s=sectionById.get(c.section)!;const done=snapshot(state,c.ids).studied
- return '<a class="panel lesson-card" href="'+url(lesson(c.id))+'"><span class="badge-icon '+s.color+'">'+icon(s.icon)+'</span><h2>'+e(c.title)+'</h2><p>'+e(c.intro)+'</p><div>'+tag(c.ids.length+' вопросов')+(state.lessons[c.id]?tag('Прочитано','mint'):'')+'</div>'+bar(percent(done,c.ids.length))+'<small>'+done+' из '+c.ids.length+' освоено</small></a>'
+ const s=sectionById.get(c.section)!;const group=c.ids.filter(id=>!byId.get(id)?.optional), done=snapshot(state,group).studied
+ return '<a class="panel lesson-card" href="'+url(lesson(c.id))+'"><span class="badge-icon '+s.color+'">'+icon(s.icon)+'</span><h2>'+e(c.title)+'</h2><p>'+e(c.intro)+'</p><div>'+tag(c.ids.length+' вопросов')+(state.lessons[c.id]?tag('Прочитано','mint'):'')+'</div>'+bar(percent(done,group.length))+'<small>'+done+' из '+group.length+' освоено</small></a>'
  }).join(''):emptyView('Темы не найдены','Попробуйте формулу, термин или название главы.')
 }
 function theory(section='') {
@@ -264,7 +264,7 @@ function oralView() {
  '<form id="oral-assess"><h3>Самооценка ответа</h3><fieldset '+(oral.scored?'disabled':'')+'><legend class="sr">Критерии устного ответа</legend>'+['Дал точное определение и обозначил величины','Правильно записал основной закон и условия его применимости','Объяснил вывод или решённый пример','Упомянул частный случай либо типичную ошибку'].map((r,i)=>'<label class="choice"><input name="criterion" value="'+i+'" type="checkbox"> '+r+'</label>').join('')+'<button class="button primary">Записать самооценку</button></fieldset><p id="oral-recommendation" class="muted" aria-live="polite">'+(oral.scored?'Самооценка уже сохранена в истории.':'')+'</p></form></div>':'')+'</section>')
 }
 function errors() {
- const list=questions.filter(q=>state.questions[q.id]?.wrong)
+ const list=requiredQuestions.filter(q=>state.questions[q.id]?.wrong)
  const open=list.filter(q=>state.questions[q.id].unresolved>0)
  return title('Работа над ошибками','Повторяйте темы с ошибками и проверяйте, удалось ли их устранить.')+
  '<section class="panel"><div class="panel-head"><h2>К повторению · '+open.length+'</h2>'+btn('start-errors','Повторить ошибки '+icon('arrow',17),'button primary',open.length?'':'disabled')+'</div>'+
@@ -278,18 +278,18 @@ function reviewView() {
  '<section class="panel"><h2>Сложные вопросы</h2>'+recommend(state,questions.filter(q=>q.level===3).map(q=>q.id)).slice(0,6).map(id=>questionRow(byId.get(id)!,state)).join('')+'</section>'
 }
 function stats() {
- const s=snapshot(state,ids), study=Object.values(state.days).reduce((a,b)=>a+b,0)
+ const s=snapshot(state,requiredIds), study=Object.values(state.days).reduce((a,b)=>a+b,0)
  const correct=state.events.filter(x=>x.ok).length
  const done=chapters.filter(c=>state.lessons[c.id]).length
  return title('Статистика','Показатели рассчитываются по вашим проверенным ответам и времени занятий.')+
  '<div class="metrics">'+[['Готовность',s.ready+'%'],['Точность',s.accuracy===null?'—':s.accuracy+'%'],['Время занятий',Math.floor(study/60)+' мин'],['Теория',done+' / '+chapters.length]].map(([k,v])=>'<div class="panel metric"><div>'+e(k)+'</div><strong>'+e(v)+'</strong></div>').join('')+'</div>'+
  '<div class="dash-grid"><section class="panel"><h2>Активность за 14 дней</h2>'+activity(state,14)+'</section><section class="panel"><h2>Динамика точности</h2>'+activity(state,7,'accuracy')+'<small>Процент верных ответов за день. Точки без ответов не оцениваются.</small></section></div>'+
  '<div class="dash-grid"><section class="panel"><h2>Успеваемость по разделам</h2>'+sectionStats(state)+'</section><section class="panel"><h2>Где чаще ошибаетесь</h2>'+
- questions.filter(q=>state.questions[q.id]?.wrong).sort((a,b)=>state.questions[b.id].wrong-state.questions[a.id].wrong).slice(0,5).map(q=>questionRow(q,state)).join('')+
- (!state.events.some(x=>x.ok===false)?sub('Пока нет записанных ошибочных ответов.'):'')+'</section></div>'+
- '<div class="dash-grid"><section class="panel"><h2>Достижения</h2>'+awards.map(a=>'<div class="achievement"><span class="badge-icon '+(a.test(correct,s.studied,streak(state))?'amber':'neutral')+'">'+icon('trophy',18)+'</span><div><strong>'+a.title+'</strong><small>'+a.detail+'</small></div></div>').join('')+sections.map(sec=>{const stats=snapshot(state,selectedIds(sec.id));return '<div class="achievement">'+icon(stats.remaining===0?'check':'target',18)+' '+sec.title+': '+(stats.remaining===0?'раздел освоен':stats.studied+' / '+selectedIds(sec.id).length)+'</div>'}).join('')+'</section>'+
+ requiredQuestions.filter(q=>state.questions[q.id]?.wrong).sort((a,b)=>state.questions[b.id].wrong-state.questions[a.id].wrong).slice(0,5).map(q=>questionRow(q,state)).join('')+
+ (!requiredQuestions.some(q=>state.questions[q.id]?.wrong)?sub('Пока нет записанных ошибочных ответов.'):'')+'</section></div>'+
+ '<div class="dash-grid"><section class="panel"><h2>Достижения</h2>'+awards.map(a=>'<div class="achievement"><span class="badge-icon '+(a.test(correct,s.studied,streak(state))?'amber':'neutral')+'">'+icon('trophy',18)+'</span><div><strong>'+a.title+'</strong><small>'+a.detail+'</small></div></div>').join('')+sections.map(sec=>{const group=selectedIds(sec.id), stats=snapshot(state,group);return '<div class="achievement">'+icon(stats.remaining===0?'check':'target',18)+' '+sec.title+': '+(stats.remaining===0?'раздел освоен':stats.studied+' / '+group.length)+'</div>'}).join('')+'</section>'+
  '<section class="panel"><h2>История экзаменов и тестов</h2>'+historyRows(state.history.slice(-12).reverse())+'</section></div>'+
- '<section class="panel"><h2>Усвоение по главам</h2>'+chapters.map(c=>{const a=snapshot(state,c.ids);return '<a class="section-stat" href="'+url(lesson(c.id))+'"><span class="badge-icon violet">'+icon('book',17)+'</span><span><strong>'+e(c.title)+'</strong><small>'+a.studied+' / '+c.ids.length+' освоено · точность '+(a.accuracy===null?'—':a.accuracy+'%')+'</small>'+bar(percent(a.studied,c.ids.length))+'</span></a>'}).join('')+'</section>'+strengths()
+ '<section class="panel"><h2>Усвоение по главам</h2>'+chapters.map(c=>{const group=c.ids.filter(id=>!byId.get(id)?.optional), a=snapshot(state,group);return '<a class="section-stat" href="'+url(lesson(c.id))+'"><span class="badge-icon violet">'+icon('book',17)+'</span><span><strong>'+e(c.title)+'</strong><small>'+a.studied+' / '+group.length+' освоено · точность '+(a.accuracy===null?'—':a.accuracy+'%')+'</small>'+bar(percent(a.studied,group.length))+'</span></a>'}).join('')+'</section>'+strengths()
 }
 function favoriteView() {
  const qs=questions.filter(q=>state.favorites['q:'+q.id]), ls=chapters.filter(c=>state.favorites['l:'+c.id])
@@ -363,11 +363,11 @@ document.addEventListener('click',ev=>{
   cardState.index++;cardState.back=false;msg('Карточка оценена. Следующее повторение назначено.');render()
   document.querySelector<HTMLElement>('[data-act="flip"]')?.focus()
  }
- if(act==='start-plan')start('quiz',choose(plan(state,ids).ids,'',true))
- if(act==='start-express')start('quiz',choose(recommend(state,ids),'',true).slice(0,5))
- if(act==='start-errors')start('quiz',choose(recommend(state,ids.filter(q=>state.questions[q]?.unresolved>0)),'',true).slice(0,15))
- if(act==='chapter-quiz')start('quiz',choose(chapterById.get(d.lesson!)!.ids))
- if(act==='related-drill'){const q=byId.get(d.q!);if(q)start('quiz',choose(chapterById.get(q.chapter)!.ids.filter(i=>i!==q.id)).slice(0,1))}
+ if(act==='start-plan')start('quiz',choose(plan(state,requiredIds).ids,'',true))
+ if(act==='start-express')start('quiz',choose(recommend(state,requiredIds),'',true).slice(0,5))
+ if(act==='start-errors')start('quiz',choose(recommend(state,requiredIds.filter(q=>state.questions[q]?.unresolved>0)),'',true).slice(0,15))
+ if(act==='chapter-quiz')start('quiz',choose(chapterById.get(d.lesson!)!.ids.filter(i=>!byId.get(i)?.optional)))
+ if(act==='related-drill'){const q=byId.get(d.q!);if(q)start('quiz',choose(chapterById.get(q.chapter)!.ids.filter(i=>i!==q.id&&!byId.get(i)?.optional)).slice(0,1))}
  if(act==='check-question'){
   const q=d.q!,task=d.variant?tasks.find(t=>t.q===q&&t.kind!=='single')??quizzes.find(t=>t.q===q):quizzes.find(t=>t.q===q)
   if(task)start('quiz',[task])
@@ -378,7 +378,12 @@ document.addEventListener('click',ev=>{
  }
  if(act==='finish')finish()
  if(act==='past-report'){const past=state.history.find(x=>x.report?.token===d.token)?.report;if(past)go('result/'+past.token)}
- if(act==='repeat-run'&&results)start(results.mode,shuffle(results.tasks),results.deadline?Math.round((results.deadline-results.started)/60000):0)
+ if(act==='repeat-run'&&results){
+  const past=results
+  const allowed=past.mode==='exam'?past.tasks.filter(t=>!byId.get(t.q)?.optional):past.tasks
+  if(allowed.length)start(past.mode,shuffle(allowed),past.deadline?Math.round((past.deadline-past.started)/60000):0)
+  else go('exam')
+ }
  if(act==='oral-show'){mutate(s=>{if(s.oral)s.oral.show=!s.oral.show});render()}
  if(act==='export'){
   const a=document.createElement('a');const file=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}))
