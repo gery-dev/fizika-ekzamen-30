@@ -29,6 +29,7 @@ const go=(path:string)=>{if(location.hash===url(path))render(); else location.ha
 const applyTheme=()=>{document.documentElement.dataset.theme=state.settings.theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):state.settings.theme}
 const sub=(value:string)=>'<p class="muted">'+e(value)+'</p>'
 const chips=(values:string[])=>'<div class="chips">'+values.map(x=>tag(x)).join('')+'</div>'
+const briefView=(answer:string)=>answer.split('\\n').map(paragraph=>'<p>'+e(paragraph)+'</p>').join('')
 const secOptions=(selected='')=>'<option value="">Все разделы</option>'+sections.map(s=>'<option value="'+s.id+'" '+(selected===s.id?'selected':'')+'>'+s.title+'</option>').join('')
 const selectedIds=(sec:string)=>requiredQuestions.filter(q=>!sec||q.section===sec).map(q=>q.id)
 const msg=(s:string)=>{notice=s;const live=document.querySelector('#notice');if(live)live.textContent=s}
@@ -97,7 +98,7 @@ function qView(id:string) {
  return link('questions','К списку вопросов','text-link')+title(q.original,'Вопрос '+prettyId(q.id)+' · '+sectionById.get(q.section)!.title)+
  '<div class="chips">'+tag(levelLabel[q.level],classForLevel(q.level))+tag(progress)+(q.optional?tag('Зачёркнут в перечне · вне экзамена','amber'):'')+btn('favorite',icon('star',17)+(state.favorites['q:'+id]?' В избранном':' В избранное'),'button quiet','data-key="q:'+id+'" aria-pressed="'+!!state.favorites['q:'+id]+'"')+'</div>'+
  '<div class="study-grid"><article class="panel prose"><h2>Развёрнутый ответ</h2>'+q.prose+'<details><summary>Происхождение материала</summary><p>'+ (q.supplemental?'Дополнение по учебникам, указанным в разделе источников.':'Основа — конспекты лекций 1–14. Проверочные примеры и пояснения добавлены при подготовке сборника.')+'</p>'+link('theory/sources','Источники','text-link')+'</details></article>'+
- '<aside class="stack"><section class="panel"><h2>Краткий ответ</h2><p>'+e(q.guide.brief)+'</p><h3>План устного ответа</h3><ol>'+q.guide.outline.map(x=>'<li>'+e(x)+'</li>').join('')+'</ol><h3>Ключевые понятия</h3>'+chips(c.terms.map(([n])=>n))+'<h3>Типичная ошибка</h3><p>'+e(q.guide.mistake)+'</p>'+link(lesson(c.id,q.id),'Фрагмент теории','button quiet','arrow')+btn('check-question','Проверить себя','button primary','data-q="'+q.id+'"')+'</section>'+
+ '<aside class="stack"><section class="panel"><h2>Краткий ответ для экзамена</h2><div class="prose">'+briefView(q.guide.brief)+'</div><h3>План устного ответа</h3><ol>'+q.guide.outline.map(x=>'<li>'+e(x)+'</li>').join('')+'</ol><h3>Ключевые понятия</h3>'+chips(c.terms.map(([n])=>n))+'<h3>Типичная ошибка</h3><p>'+e(q.guide.mistake)+'</p>'+link(lesson(c.id,q.id),'Фрагмент теории','button quiet','arrow')+btn('check-question','Проверить себя','button primary','data-q="'+q.id+'"')+'</section>'+
  '<section class="panel"><h2>История ответов</h2>'+(past.length?past.map(x=>'<p class="history-line"><span>'+readable(x.at)+'</span><strong>'+e(x.type==='quiz'?(x.ok?'Верно':'Ошибка'):x.type==='oral'?'Устный ответ':ratings[x.rating??0])+'</strong></p>').join(''):sub('Пока нет проверенных попыток.'))+'</section></aside></div>'+
  notes('q:'+id,state)+'<section class="panel"><h2>Связанные вопросы</h2>'+c.ids.filter(x=>x!==id).slice(0,4).map(x=>questionRow(byId.get(x)!,state)).join('')+'</section>'
 }
@@ -132,7 +133,7 @@ function lessonView(id:string,focus='') {
  '<div class="study-grid"><div class="stack"><section class="panel"><h2>Цели урока</h2><ul>'+c.goals.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul>'+(c.prerequisite?'<p class="muted">Перед началом: '+link(lesson(c.prerequisite),chapterById.get(c.prerequisite)!.title,'text-link')+'</p>':'')+'</section>'+
  (!smallTheory&&c.simulation?lab(c.simulation):'')+
  c.ids.map(qid=>{const q=byId.get(qid)!;return '<article class="panel prose" id="fragment-'+qid+'"><h2>'+prettyId(qid)+'. '+e(q.title)+'</h2>'+
- (smallTheory&&focus!==qid?'<p>'+e(q.guide.brief)+'</p>':q.prose)+link(direct(qid),'Экзаменационная формулировка','text-link','chevron')+'</article>'}).join('')+
+ (smallTheory&&focus!==qid?briefView(q.guide.brief):q.prose)+link(direct(qid),'Экзаменационная формулировка','text-link','chevron')+'</article>'}).join('')+
  '<section class="panel"><h2>Проверка после урока</h2><p>Проверьте понимание формул и условий их применения.</p>'+btn('chapter-quiz','Начать мини-тест '+icon('arrow',17),'button primary','data-lesson="'+id+'"')+'</section></div>'+
  '<aside class="stack aside-study"><section class="panel"><h2>Краткий конспект</h2><p>'+e(c.summary)+'</p><h3>Что важно запомнить</h3><ul>'+c.goals.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul><h3>Термины</h3>'+c.terms.map(([n,d])=>'<details><summary>'+e(n)+'</summary><p>'+e(d)+'</p></details>').join('')+
  '<h3>Типичные ошибки</h3><ul>'+c.mistakes.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul><h3>Содержание урока</h3>'+c.ids.map(x=>link(lesson(id,x),prettyId(x)+'. '+byId.get(x)!.title,'simple-link')).join('')+'</section></aside></div>'+
@@ -152,7 +153,7 @@ function cards(reset=false) {
  '<section class="panel control-row"><label>Раздел<select id="cards-section">'+secOptions(cardState.section)+'</select></label><label>Порядок<select id="cards-order">'+options([['adaptive','По интервальному плану'],['random','Случайный']],cardState.adaptive?'adaptive':'random')+'</select></label>'+tag('К повторению: '+due)+'</section>'+
  (!q?'<section class="panel">'+emptyView('Колода пройдена','Можно повторить вопросы в другом порядке.')+btn('restart-cards','Начать заново','button primary')+'</section>':
  '<section class="panel flash '+(cardState.back?'flipped':'')+'"><div class="between">'+tag('Карточка '+(cardState.index+1)+' / '+cardState.queue.length)+tag(sectionById.get(q.section)!.title)+'</div><h2>'+e(q.original)+'</h2>'+
- (cardState.back?'<div class="prose"><p>'+e(q.guide.brief)+'</p><details><summary>Показать развёрнутый ответ</summary>'+q.prose+'</details></div>':sub('Подумайте, какой закон использовать и какие условия нужно назвать.'))+
+ (cardState.back?'<div class="prose">'+briefView(q.guide.brief)+'<details><summary>Показать развёрнутый ответ</summary>'+q.prose+'</details></div>':sub('Подумайте, какой закон использовать и какие условия нужно назвать.'))+
  btn('flip',cardState.back?'Скрыть ответ':'Перевернуть карточку '+icon('repeat',17),'button '+(cardState.back?'quiet':'primary'))+
  (cardState.back?'<div class="rating">'+ratings.map((r,i)=>btn('rate',e(r),'button '+(i===3?'primary':'quiet'),'data-rate="'+i+'"')).join('')+'</div>':'')+
  '<div class="between card-nav">'+btn('card-prev',icon('back',17)+' Назад','button quiet',cardState.index===0?'disabled':'')+link(direct(q.id),'Открыть вопрос','text-link')+btn('card-next','Пропустить '+icon('arrow',17),'button quiet')+'</div></section>')
@@ -260,7 +261,7 @@ function oralView() {
  opts.map(q=>'<p><b>'+prettyId(q.id)+'. </b>'+e(q.original)+'</p>').join('')+
  '<label for="oral-draft">Черновик ответа</label><textarea rows="7" id="oral-draft" maxlength="20000" data-ticket="'+e(oral.id)+'" placeholder="Напишите ход рассуждений или ответьте вслух.">'+e(oral.draft)+'</textarea><small>Черновик и время подготовки сохраняются в этом браузере.</small>'+
  btn('oral-show',oral.show?'Скрыть ответы':'Показать эталон и критерии','button quiet')+
- (oral.show?'<div class="stack">'+opts.map(q=>'<details open><summary>'+prettyId(q.id)+'. '+e(q.title)+'</summary><div class="prose">'+q.prose+'</div></details>').join('')+
+ (oral.show?'<div class="stack">'+opts.map(q=>'<details open><summary>'+prettyId(q.id)+'. '+e(q.title)+'</summary><div class="prose"><h3>Краткий ответ для экзамена</h3>'+briefView(q.guide.brief)+'<details><summary>Развёрнутый ответ</summary>'+q.prose+'</details></div></details>').join('')+
  '<form id="oral-assess"><h3>Самооценка ответа</h3><fieldset '+(oral.scored?'disabled':'')+'><legend class="sr">Критерии устного ответа</legend>'+['Дал точное определение и обозначил величины','Правильно записал основной закон и условия его применимости','Объяснил вывод или решённый пример','Упомянул частный случай либо типичную ошибку'].map((r,i)=>'<label class="choice"><input name="criterion" value="'+i+'" type="checkbox"> '+r+'</label>').join('')+'<button class="button primary">Записать самооценку</button></fieldset><p id="oral-recommendation" class="muted" aria-live="polite">'+(oral.scored?'Самооценка уже сохранена в истории.':'')+'</p></form></div>':'')+'</section>')
 }
 function errors() {
