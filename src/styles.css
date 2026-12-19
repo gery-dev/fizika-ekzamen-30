@@ -167,9 +167,21 @@ details[open] summary { color:var(--accent-dark) }
 .notes label { display:block; margin-top:8px; color:var(--muted) }.notes small { display:block; margin-top:6px }
 .lab { color:var(--accent-dark) }.lab h2 { color:var(--text) }
 .lab svg { width:100%; max-height:166px; display:block }
+.lab-positive { fill:var(--accent); opacity:.36 }
+.lab-negative { fill:var(--text); opacity:.22 }
 .lab-grid { stroke:var(--border); fill:none; stroke-width:1.5 }
 .lab label { display:block }.lab label input { display:block; width:100%; margin-top:8px }.lab output { margin-left:6px; font-weight:750 }
 .lab-solution { color:var(--muted) }
+.concept-note { border-inline-start:3px solid var(--accent); background:var(--raised); border-radius:8px; padding:2px 14px; margin-block:14px }
+.prose .concept-check, .prose .answer-lab { border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-block:16px }
+.concept-check summary { color:var(--accent-dark) }
+.prose .concept-check p { margin-bottom:0 }
+.answer-lab h4 { color:var(--text); margin:0 0 6px; font-size:1rem }
+.prose .answer-lab .lab-solution { margin-bottom:0 }
+.concept-table { margin-block:14px; overflow-x:auto }
+.concept-table table { width:100%; border-collapse:collapse; text-align:start; font-size:.94em }
+.concept-table th, .concept-table td { min-width:5rem; border-bottom:1px solid var(--border); padding:7px; text-align:start; vertical-align:top }
+.concept-table th { background:var(--raised) }
 .flash { max-width:760px; min-height:275px; margin-inline:auto; padding:24px; animation:arrive .2s ease-out }
 .flash h2 { margin:20px 0 13px; font-size:24px }.flash .prose { padding:8px 0 }.flash .muted { margin:0 0 15px }.flash.flipped { border-color:var(--accent) }
 .rating { margin:14px 0 }.card-nav,.session-nav { border-top:1px solid var(--border); padding-top:12px; margin-top:17px }
