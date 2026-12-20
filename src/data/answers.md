@@ -91,7 +91,7 @@ aₙ = v²/R | Направление скорости | К центру кри�
 
 За один и тот же поворот точка у края проходит более длинную дугу. Сравните расстояния от оси, прежде чем подставлять угловую скорость.
 
-Вокруг неподвижной оси угол $\varphi$, угловая скорость $\omega=\dot\varphi$, угловое ускорение $\varepsilon=\dot\omega$. Положительный знак задаёт правило правой руки; при $\varepsilon=\text{const}$ имеем $\omega=\omega_0+\varepsilon t$, $\varphi=\varphi_0+\omega_0t+\varepsilon t^2/2$.
+Кинематика вращательного движения описывает, как абсолютно твёрдое тело поворачивается вокруг неподвижной оси — без учёта сил и масс, которые это вращение вызывают. Вокруг неподвижной оси угол $\varphi$, угловая скорость $\omega=\dot\varphi$, угловое ускорение $\varepsilon=\dot\omega$. Положительный знак задаёт правило правой руки; при $\varepsilon=\text{const}$ имеем $\omega=\omega_0+\varepsilon t$, $\varphi=\varphi_0+\omega_0t+\varepsilon t^2/2$.
 $$\vec v=\vec\omega\times\vec r,\qquad
 \vec a=\vec\varepsilon\times\vec r+\vec\omega\times(\vec\omega\times\vec r).$$
 На расстоянии $R$ от оси $s=R|\Delta\varphi|$ при повороте без смены направления, $v=|\omega|R$, $|a_\tau|=|\varepsilon|R$, $a_n=\omega^2R$. При равномерном вращении $T=2\pi/|\omega|$. При качении без скольжения $v_{\text{ц}}=|\omega|R$.
